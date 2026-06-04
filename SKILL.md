@@ -1,23 +1,24 @@
 ---
-name: book-to-skill
-description: "Converts books and documents (PDF, EPUB, DOCX, HTML, Markdown, plain text, RTF, MOBI/AZW with Calibre) into structured agent skills, extracting frameworks, mental models, principles, techniques, and anti-patterns. Use when the user wants to study a document through Amp or Claude Code, apply an author's frameworks while working, or build a reusable knowledge base from a file."
-compatibility: "Amp skill directories (.agents/skills, ~/.config/agents/skills, ~/.config/amp/skills) and Claude Code skill directories (~/.claude/skills)."
-allowed-tools:
-  - shell_command
-  - Read
-  - Write
-  - Glob
-  - Grep
+name: book-to-hermes-skill
+description: "Use when converting books and documents (PDF, EPUB, DOCX, HTML, Markdown, plain text, RTF, MOBI/AZW with Calibre) into Hermes Agent skills under ~/.hermes/skills, extracting frameworks, mental models, principles, techniques, and anti-patterns into SKILL.md plus on-demand reference files."
+version: 1.0.0
+author: Mediatros, adapted from virgiliojr94/book-to-skill
+license: MIT
+metadata:
+  hermes:
+    tags: [hermes, skills, documents, books, knowledge-base, extraction]
+    related_skills: [hermes-agent, hermes-agent-skill-authoring, ocr-and-documents]
+compatibility: "Hermes Agent skill directories (~/.hermes/skills and profile-specific ~/.hermes/profiles/<name>/skills)."
 argument-hint: <path-to-document-folder-or-glob>... [skill-name-slug]
 ---
 
-# Book-to-Skill Converter
+# Book-to-Hermes-Skill Converter
 
 Transform written knowledge into actionable agent skills by extracting structure — not producing summaries.
 
 ## Philosophy
 
-Books contain crystallized expertise: frameworks, principles, and techniques that took years to develop. This skill extracts that knowledge into a format Amp, Claude Code, or another compatible agent can leverage repeatedly.
+Books contain crystallized expertise: frameworks, principles, and techniques that took years to develop. This skill extracts that knowledge into a Hermes Agent skill that can be loaded with skill_view/skill loading and reused across sessions.
 
 **Extract structure, not summaries.** A skill isn't a book report. It's a toolkit of:
 - Named frameworks (mental models with clear application)
@@ -39,7 +40,7 @@ Four paths available. Route based on what the user asks:
 ### 1. Full Conversion (Default)
 **Trigger:** User provides one or more document/directory/glob paths without special instructions
 **Action:** Run all steps below (Steps 0–9)
-**Output:** Complete skill with SKILL.md, chapters/, glossary, patterns, cheatsheet
+**Output:** Complete Hermes skill with SKILL.md plus references/chapters/, references/glossary.md, references/patterns.md, references/cheatsheet.md
 
 ### 2. Analyze Only
 **Trigger:** User says "analyze", "just extract", or "I want to review before generating"
@@ -60,27 +61,27 @@ Four paths available. Route based on what the user asks:
 
 ## Skill Locations
 
-This converter can run from multiple skill systems. When looking for this converter's helper script or writing the generated book skill, prefer these locations in order:
+This converter is Hermes-native. When looking for this converter's helper script or writing the generated book skill, prefer these locations in order:
 
-1. Amp project-local skills: `.agents/skills/`
-2. Amp global skills: `~/.config/agents/skills/`
-3. Amp legacy global skills: `~/.config/amp/skills/`
-4. Claude Code skills: `~/.claude/skills/`
+1. Active Hermes profile skills: `$HERMES_HOME/skills/` when `HERMES_HOME` is set
+2. Default Hermes skills: `~/.hermes/skills/`
+3. Profile-specific skills: `~/.hermes/profiles/<profile>/skills/` when the user explicitly targets a profile
+4. Project-local fallback: `<project>/.hermes/skills/` only when the user explicitly wants repository-scoped output
 
-Generated skills should default to `~/.config/agents/skills/` for Amp unless the user asks for project-local or Claude Code output.
+Generated skills should default to `${HERMES_HOME:-$HOME/.hermes}/skills/` unless the user asks for a specific Hermes profile or local project output. Keep generated reference files under `references/` so Hermes exposes them through `skill_view(name, file_path=...)`.
 
 ---
 
 ## Step 0 — Out-of-scope check
 
 If no arguments are provided, stop and respond:
-> "book-to-skill requires a supported document path, folder, or glob pattern. Usage: `book-to-skill <path-to-document-folder-or-glob>... [skill-name-slug]`"
+> "book-to-hermes-skill requires a supported document path, folder, or glob pattern. Usage: `book-to-hermes-skill <path-to-document-folder-or-glob>... [skill-name-slug]`"
 
 Throughout the workflow:
 - Identify the input paths and the optional skill slug.
 - If the last argument is not a file, folder, or glob that exists or matches any files, and it looks like a skill slug (e.g. lowercase hyphens, alphanumeric), treat it as `SKILL_NAME`.
 - Treat all other arguments as the list of `INPUT_PATHS`.
-- If any input path is an existing skill directory (contains `SKILL.md` and a `chapters/` sub-folder), or if `SKILL_NAME` matches an existing skill slug in `SKILLS_HOME`, flag this run as an **Update/Fold-in** operation (Mode 4).
+- If any input path is an existing skill directory (contains `SKILL.md` and either a `references/chapters/` or legacy `chapters/` sub-folder), or if `SKILL_NAME` matches an existing skill slug in `SKILLS_HOME`, flag this run as an **Update/Fold-in** operation (Mode 4).
 
 ---
 
@@ -123,10 +124,10 @@ Run the extraction script, passing the input paths:
 ```bash
 SCRIPT_PATH=""
 for candidate in \
-  ".agents/skills/book-to-skill/scripts/extract.py" \
-  "$HOME/.config/agents/skills/book-to-skill/scripts/extract.py" \
-  "$HOME/.config/amp/skills/book-to-skill/scripts/extract.py" \
-  "$HOME/.claude/skills/book-to-skill/scripts/extract.py"
+  "${HERMES_HOME:-$HOME/.hermes}/skills/book-to-hermes-skill/scripts/extract.py" \
+  "$HOME/.hermes/skills/book-to-hermes-skill/scripts/extract.py" \
+  "$HOME/.hermes/skills/productivity/book-to-hermes-skill/scripts/extract.py" \
+  "$HOME/.hermes/profiles/${HERMES_PROFILE:-default}/skills/book-to-hermes-skill/scripts/extract.py"
 do
   if [ -f "$candidate" ]; then
     SCRIPT_PATH="$candidate"
@@ -135,7 +136,7 @@ do
 done
 
 if [ -z "$SCRIPT_PATH" ]; then
-  echo "Could not find scripts/extract.py for book-to-skill" >&2
+  echo "Could not find scripts/extract.py for book-to-hermes-skill in Hermes skill locations" >&2
   exit 1
 fi
 
@@ -172,13 +173,13 @@ Read `<tempdir>/book_skill_work/metadata.json` and present the user with an esti
    Total:                           ~<N>K tokens
 
    Reference prices (as of 2025):
-   Claude Sonnet 4.5 → ~$<X> USD
-   Claude Haiku 4.5  → ~$<X> USD
+   Active Hermes model/provider → estimate from configured provider pricing when known
+   Otherwise report token counts only and label price as unknown
 
    ⏱  Estimated time: ~<N> minutes
 
 📁 Files to be generated/updated:
-   SKILL.md + chapter files + glossary + patterns + cheatsheet
+   SKILL.md + references/chapters files + references/glossary.md + references/patterns.md + references/cheatsheet.md
 
 ➡  Proceed with Full Conversion / Update? (or type "analyze only" to preview first)
 ```
@@ -280,10 +281,10 @@ Otherwise, propose two options and let the user choose:
 Default to author-concept format if the book has a strong methodological identity.
 
 Choose the destination skill root:
-- **Amp default**: `~/.config/agents/skills`
-- **Amp project-local**: `.agents/skills` when the user explicitly wants the generated book skill scoped to the current workspace
-- **Amp legacy**: `~/.config/amp/skills` if that is the user's existing global skill location
-- **Claude Code**: `~/.claude/skills` if the user explicitly asks for Claude Code output
+- **Hermes default**: `${HERMES_HOME:-$HOME/.hermes}/skills`
+- **Hermes profile-specific**: `$HOME/.hermes/profiles/<profile>/skills` when the user explicitly targets a profile
+- **Project-local**: `<project>/.hermes/skills` only when explicitly requested for repository-scoped output
+- **Claude Code/Amp**: out of scope for this fork; use the upstream repository if that output is required
 
 Set `SKILLS_HOME` to the selected root and check if `$SKILLS_HOME/<skill_name>/` already exists.
 If it does, prompt the user to choose:
@@ -298,7 +299,7 @@ If the user selects **Update / Fold-in**, proceed immediately to the **Update / 
 ## Step 6 — Create skill directory structure
 
 ```bash
-mkdir -p "$SKILLS_HOME/<skill_name>/chapters"
+mkdir -p "$SKILLS_HOME/<skill_name>/references/chapters"
 ```
 
 ---
@@ -313,7 +314,7 @@ For EACH chapter/major section identified in Step 3:
 
 Read the corresponding section of the extracted `full_text.txt` (use character offsets or grep for chapter headings).
 
-Create `$SKILLS_HOME/<skill_name>/chapters/ch<NN>-<slug>.md` using the structure below.
+Create `$SKILLS_HOME/<skill_name>/references/chapters/ch<NN>-<slug>.md` using the structure below.
 
 **Adapt emphasis based on `BOOK_TYPE`:**
 - `technical` → prioritize "Code Examples", "Reference Tables", and "Commands & APIs" sections; preserve exact syntax
@@ -366,19 +367,19 @@ Create `$SKILLS_HOME/<skill_name>/chapters/ch<NN>-<slug>.md` using the structure
 ## Step 8 — Generate supporting files
 
 ### glossary.md
-Create `$SKILLS_HOME/<skill_name>/glossary.md`:
+Create `$SKILLS_HOME/<skill_name>/references/glossary.md`:
 - Every significant term from the book, alphabetically sorted
 - Format: `**Term** — definition (Ch N)`
 - Max 1,500 tokens
 
 ### patterns.md
-Create `$SKILLS_HOME/<skill_name>/patterns.md`:
+Create `$SKILLS_HOME/<skill_name>/references/patterns.md`:
 - All concrete techniques, design patterns, algorithms from the book
 - Format: `## Pattern Name\n**When to use**: ...\n**How**: ...\n**Trade-offs**: ...`
 - Max 2,000 tokens
 
 ### cheatsheet.md
-Create `$SKILLS_HOME/<skill_name>/cheatsheet.md`:
+Create `$SKILLS_HOME/<skill_name>/references/cheatsheet.md`:
 - Decision tables, comparison matrices, quick-reference rules
 - The content you'd want on a single printed page
 - Max 1,000 tokens
@@ -395,10 +396,14 @@ Create `$SKILLS_HOME/<skill_name>/SKILL.md`:
 ```markdown
 ---
 name: <skill_name>
-description: "Knowledge base from \"<Full Title>\" by <Author(s)>. Use when applying <author>'s frameworks for <key topics, 3–6 terms>, studying the book, or referencing its concepts."
-allowed-tools:
-  - Read
-  - Grep
+description: "Use when applying frameworks from \"<Full Title>\" by <Author(s)> for <key topics, 3–6 terms>, studying the book, or referencing its concepts through Hermes Agent."
+version: 1.0.0
+author: Hermes Agent generated from <Full Title>
+license: Source-dependent; generated notes for personal/internal use
+metadata:
+  hermes:
+    tags: [book, knowledge-base, <domain-tag>]
+    related_skills: []
 argument-hint: [topic, framework name, or chapter number]
 ---
 
@@ -430,8 +435,8 @@ the relevant chapter file before answering.
 
 | # | Title | Key Frameworks |
 |---|-------|----------------|
-| [ch01](chapters/ch01-<slug>.md) | <Title> | <framework1>, <framework2> |
-| [ch02](chapters/ch02-<slug>.md) | <Title> | <framework1>, <framework2> |
+| [ch01](references/chapters/ch01-<slug>.md) | <Title> | <framework1>, <framework2> |
+| [ch02](references/chapters/ch02-<slug>.md) | <Title> | <framework1>, <framework2> |
 ...
 
 ## Topic Index
@@ -442,9 +447,11 @@ the relevant chapter file before answering.
 
 ## Supporting Files
 
-- [glossary.md](glossary.md) — all key terms with definitions
-- [patterns.md](patterns.md) — all techniques and design patterns
-- [cheatsheet.md](cheatsheet.md) — quick reference tables and decision guides
+- `references/glossary.md` — all key terms with definitions
+- `references/patterns.md` — all techniques and design patterns
+- `references/cheatsheet.md` — quick reference tables and decision guides
+
+When detailed information is needed, load references explicitly with `skill_view(name='<skill_name>', file_path='references/...')` or the Hermes file tools.
 
 ---
 
@@ -487,19 +494,19 @@ Then report to the user:
 
 Files generated:
   SKILL.md         — core frameworks + index   (~X tokens)
-  chapters/        — <N> chapter summaries     (~X tokens each, ~X total)
-  glossary.md      — key terms                 (~X tokens)
-  patterns.md      — techniques & patterns     (~X tokens)
-  cheatsheet.md    — quick reference           (~X tokens)
+  references/chapters/ — <N> chapter summaries     (~X tokens each, ~X total)
+  references/glossary.md — key terms                 (~X tokens)
+  references/patterns.md — techniques & patterns     (~X tokens)
+  references/cheatsheet.md — quick reference         (~X tokens)
   ─────────────────────────────────────────────────────
   Total skill size: ~X tokens (loaded on-demand, not all at once)
 
-💡 Tip: check your agent's session cost/usage command to see actual token usage.
+💡 Tip: check Hermes usage/insights when available to see actual token usage.
 
 Usage:
-  Ask for <skill_name>                  → load core frameworks
-  Ask <skill_name> about <topic>        → find and explain a topic
-  Ask <skill_name> for ch<N>            → dive into a specific chapter
+  Load the generated skill by name in Hermes.
+  Ask about <topic>                     → read the relevant reference file first
+  Ask for ch<N>                         → load references/chapters/ch<N>-*.md before answering
 ```
 
 ---
@@ -511,33 +518,33 @@ When performing an Update/Fold-in operation on an existing skill at `$SKILLS_HOM
 ### 1. Read Existing Skill Structure
 Read and parse the existing skill's files:
 - Read `$SKILLS_HOME/<skill_name>/SKILL.md` to parse the existing **Chapter Index**, **Topic Index**, metadata (author, total chapters), and **Core Frameworks**.
-- List all files in `$SKILLS_HOME/<skill_name>/chapters/` to find the highest chapter number (e.g. `ch12`).
-- Read `$SKILLS_HOME/<skill_name>/glossary.md`, `$SKILLS_HOME/<skill_name>/patterns.md`, and `$SKILLS_HOME/<skill_name>/cheatsheet.md` to see what terms and frameworks are already indexed.
+- List all files in `$SKILLS_HOME/<skill_name>/references/chapters/` to find the highest chapter number (e.g. `ch12`).
+- Read `$SKILLS_HOME/<skill_name>/references/glossary.md`, `$SKILLS_HOME/<skill_name>/references/patterns.md`, and `$SKILLS_HOME/<skill_name>/references/cheatsheet.md` to see what terms and frameworks are already indexed.
 
 ### 2. Match Content & Identify Revisions vs. Additions
 Analyze the new extracted text in `<tempdir>/book_skill_work/full_text.txt` to identify if the new content represents:
 - **Updates/Revisions to existing chapters**: If a section of the new content directly updates or expands an existing chapter's topic, read the existing chapter file, merge the new details into it, and rewrite the file.
-- **New additions**: If the content introduces new chapters, papers, or separate sections, create **new chapter summary files** under `chapters/`. Start numbering these files after the highest existing chapter number (e.g. if the existing chapters stop at `ch12`, create `ch13-*.md`, `ch14-*.md`, etc.).
+- **New additions**: If the content introduces new chapters, papers, or separate sections, create **new chapter summary files** under `references/chapters/`. Start numbering these files after the highest existing chapter number (e.g. if the existing chapters stop at `ch12`, create `ch13-*.md`, `ch14-*.md`, etc.).
 
 ### 3. Generate or Update Chapter Summary Files
 For each new or revised chapter:
 - Read the corresponding section of the extracted new text.
 - Follow the formatting guidelines in **Step 7** to build the summary.
-- Write/update the file in `$SKILLS_HOME/<skill_name>/chapters/`.
+- Write/update the file in `$SKILLS_HOME/<skill_name>/references/chapters/`.
 
 ### 4. Merge Supporting Files
 - **Merge glossary.md**:
-  - Read the existing `$SKILLS_HOME/<skill_name>/glossary.md`.
+  - Read the existing `$SKILLS_HOME/<skill_name>/references/glossary.md`.
   - Extract all new terms and definitions from the new content (Step 8 glossary guidelines).
   - Combine and alphabetize the list of existing and new terms.
   - If a term already exists, append the new chapter/source references to it (e.g. `**Term** — definition (Ch 4, Ch 13)`).
-  - Rewrite `$SKILLS_HOME/<skill_name>/glossary.md` with the fully merged, alphabetized list.
+  - Rewrite `$SKILLS_HOME/<skill_name>/references/glossary.md` with the fully merged, alphabetized list.
 - **Merge patterns.md**:
-  - Read existing `$SKILLS_HOME/<skill_name>/patterns.md`.
+  - Read existing `$SKILLS_HOME/<skill_name>/references/patterns.md`.
   - Extract any new techniques, algorithms, or patterns from the new content.
   - Append the new patterns, ensuring consistent formatting, and keeping the total length concise (under 2,500 tokens).
 - **Merge cheatsheet.md**:
-  - Read existing `$SKILLS_HOME/<skill_name>/cheatsheet.md`.
+  - Read existing `$SKILLS_HOME/<skill_name>/references/cheatsheet.md`.
   - Extract new comparison rules, decision tables, or parameter guides.
   - Integrate them cleanly into the cheatsheet structure.
 
@@ -545,7 +552,7 @@ For each new or revised chapter:
 Update the master skill file `$SKILLS_HOME/<skill_name>/SKILL.md`:
 - **Metadata**: Increment the chapter count, update the estimated page count, and add the new source names if appropriate. Update the `Generated` date to the current date.
 - **Core Frameworks**: Fold in the most high-impact mental models or principles from the new content (ensuring the overall file remains under 4,000 tokens).
-- **Chapter Index**: Append the new chapters to the index table, linking to the newly created files.
+- **Chapter Index**: Append the new chapters to the index table, linking to the newly created `references/chapters/` files.
 - **Topic Index**: Merge the new topics alphabetically. If an existing topic is also covered in the new chapters, append the new chapter links to its line (e.g. `- **Topic** → ch05, ch13`).
 
 ### 6. Cleanup and Proceed to Step 10
