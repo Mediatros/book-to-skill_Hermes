@@ -38,7 +38,10 @@ def install_python_packages(packages: list[str]) -> bool:
 
 
 def normalize_install_mode(argv: list[str]) -> str:
-    mode = os.environ.get("BOOK_SKILL_INSTALL_MISSING", "ask").lower()
+    mode = os.environ.get(
+        "HERMES_BOOK_SKILL_INSTALL_MISSING",
+        os.environ.get("BOOK_SKILL_INSTALL_MISSING", "no"),
+    ).lower()
     if "--no-install-missing" in argv:
         return "no"
     if "--install-missing" in argv:

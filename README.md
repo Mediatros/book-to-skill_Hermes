@@ -45,11 +45,24 @@ Reference files are loaded on demand with Hermes skill/file tooling instead of b
 
 ## Usage in Hermes
 
-Install this repository as a Hermes skill, then ask Hermes to use `book-to-hermes-skill` on one or more documents:
+Install this repository as a Hermes skill, then either ask Hermes to use `book-to-hermes-skill` or run the deterministic helper directly.
+
+### Agent workflow
 
 ```text
 Use book-to-hermes-skill on ~/books/designing-data-intensive-apps.pdf with slug designing-data-intensive-apps
 ```
+
+### Deterministic runner
+
+```bash
+python scripts/generate_hermes_skill.py ~/books/book.md \
+  --slug book-reference \
+  --output-root ~/.hermes/skills \
+  --yes
+```
+
+The runner creates the Hermes layout, extraction metadata, and starter reference files. The generated notes are intentionally conservative seeds; review them before treating them as final knowledge.
 
 Examples:
 
@@ -123,11 +136,11 @@ Choose extraction mode: technical or text-heavy
      ▼
 scripts/extract.py
      │
-     ├── /tmp/book_skill_work/full_text.txt
-     └── /tmp/book_skill_work/metadata.json
+     ├── ${HERMES_BOOK_SKILL_WORKDIR:-/tmp/book_to_hermes_skill}/full_text.txt
+     └── ${HERMES_BOOK_SKILL_WORKDIR:-/tmp/book_to_hermes_skill}/metadata.json
                │
                ▼
-Hermes analyzes structure, chapters, frameworks, terms
+scripts/generate_hermes_skill.py creates a deterministic Hermes skeleton
                │
                ▼
 Hermes writes a generated skill:
@@ -147,14 +160,26 @@ Hermes writes a generated skill:
 
 ```text
 book-to-skill_Hermes/
-├── SKILL.md              # Hermes-native conversion workflow
+├── SKILL.md                    # Hermes-native conversion workflow
 ├── scripts/
-│   ├── extract.py        # Extraction entrypoint
-│   └── extractor/        # Format-specific extraction package
+│   ├── extract.py              # Extraction entrypoint
+│   ├── generate_hermes_skill.py # Deterministic Hermes skeleton runner
+│   └── extractor/              # Format-specific extraction package
 ├── tests/
-│   └── test_extractor.py
+│   ├── test_extractor.py
+│   └── test_hermes_generation.py
+├── .github/workflows/test.yml
 └── README.md
 ```
+
+---
+
+## Safety notes
+
+- Do not commit generated skills from copyrighted or confidential sources to public repositories.
+- Prefer concise summaries and operational patterns over verbatim extracts.
+- The extractor does not install Python packages by default; use `--install-missing yes` only in a controlled environment or venv.
+- Temporary extraction output uses `HERMES_BOOK_SKILL_WORKDIR` when provided; the runner creates a private `/tmp/book_to_hermes_*` workdir by default.
 
 ---
 

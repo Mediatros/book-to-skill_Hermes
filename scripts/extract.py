@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Extract text from a document file for book-to-skill processing.
+Extract text from documents for book-to-hermes-skill processing.
 Modular entrypoint wrapper.
 """
 
