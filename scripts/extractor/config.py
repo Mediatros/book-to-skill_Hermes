@@ -2,12 +2,21 @@ import os
 import tempfile
 from pathlib import Path
 
-OUTPUT_DIR = Path(
-    os.environ.get(
-        "BOOK_SKILL_WORKDIR",
-        str(Path(tempfile.gettempdir()) / "book_skill_work"),
+
+def output_dir_from_env() -> Path:
+    """Return the extraction workdir, preferring the Hermes-native env var."""
+    return Path(
+        os.environ.get(
+            "HERMES_BOOK_SKILL_WORKDIR",
+            os.environ.get(
+                "BOOK_SKILL_WORKDIR",
+                str(Path(tempfile.gettempdir()) / "book_to_hermes_skill"),
+            ),
+        )
     )
-)
+
+
+OUTPUT_DIR = output_dir_from_env()
 OUTPUT_TEXT = OUTPUT_DIR / "full_text.txt"
 OUTPUT_META = OUTPUT_DIR / "metadata.json"
 

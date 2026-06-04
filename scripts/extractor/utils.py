@@ -18,6 +18,7 @@ from extractor.config import (
     TEXT_EXTENSIONS,
     HTML_EXTENSIONS,
     CALIBRE_EBOOK_EXTENSIONS,
+    output_dir_from_env,
     supported_formats_message,
 )
 from extractor.dependencies import (
@@ -333,10 +334,33 @@ def extract_single_file(input_path: Path, extraction_mode: str, install_mode: st
     }
 
 
+def print_help() -> None:
+    print(
+        "Usage: extract.py <path-to-document-folder-or-glob>... "
+        "[--mode technical|text] [--install-missing ask|yes|no]"
+    )
+    print("\nExtract documents for book-to-hermes-skill processing.")
+    print(f"\nSupported formats: {supported_formats_message()}")
+    print("\nEnvironment:")
+    print("  HERMES_BOOK_SKILL_WORKDIR       Preferred extraction workdir")
+    print("  BOOK_SKILL_WORKDIR              Legacy extraction workdir fallback")
+    print("  HERMES_BOOK_SKILL_INSTALL_MISSING  yes|no|ask; default: no")
+    print("  BOOK_SKILL_INSTALL_MISSING         Legacy install mode fallback")
+
+
+def current_output_paths() -> tuple[Path, Path, Path]:
+    """Return output paths from the current environment."""
+    output_dir = output_dir_from_env()
+    return output_dir, output_dir / "full_text.txt", output_dir / "metadata.json"
+
+
 def main():
+    if any(arg in {"--help", "-h"} for arg in sys.argv[1:]):
+        print_help()
+        sys.exit(0)
+
     if len(sys.argv) < 2:
-        print("Usage: extract.py <path-to-document-folder-or-glob>... [--mode technical|text] [--install-missing ask|yes|no]", file=sys.stderr)
-        print(f"Supported formats: {supported_formats_message()}", file=sys.stderr)
+        print_help()
         sys.exit(1)
         
     raw_input_paths, extraction_mode, install_mode = parse_arguments(sys.argv)
@@ -351,7 +375,8 @@ def main():
         print(f"ERROR: No supported files found matching: {', '.join(raw_input_paths)}", file=sys.stderr)
         sys.exit(1)
         
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    output_dir, output_text, output_meta = current_output_paths()
+    output_dir.mkdir(parents=True, exist_ok=True)
     
     extracted_sources = []
     combined_texts = []
@@ -380,7 +405,7 @@ def main():
     consolidated_text = "".join(combined_texts).strip()
     
     # Write combined text
-    OUTPUT_TEXT.write_text(consolidated_text, encoding="utf-8")
+    output_text.write_text(consolidated_text, encoding="utf-8")
     
     # Consolidate metadata
     total_file_size_mb = sum(src["file_size_mb"] for src in extracted_sources)
@@ -404,7 +429,7 @@ def main():
         "words": total_words,
         "estimated_tokens": total_tokens,
         "estimated_tokens_human": f"~{total_tokens // 1000}K",
-        "output_text": str(OUTPUT_TEXT),
+        "output_text": str(output_text),
         "total_sources": len(extracted_sources),
         "sources": [
             {
@@ -426,7 +451,7 @@ def main():
         **consolidated_structure,
     }
     
-    OUTPUT_META.write_text(json.dumps(metadata, indent=2, ensure_ascii=False))
+    output_meta.write_text(json.dumps(metadata, indent=2, ensure_ascii=False))
     
     page_line = f"   Total Pages: {total_pages}"
     print("\nExtraction complete:")
@@ -442,8 +467,8 @@ def main():
             "   WARN    : No table of contents detected — chapter mapping in Step 3 "
             "will rely on heading scan only, which may miss or duplicate sections."
         )
-    print(f"\n   Text -> {OUTPUT_TEXT}")
-    print(f"   Meta -> {OUTPUT_META}")
+    print(f"\n   Text -> {output_text}")
+    print(f"   Meta -> {output_meta}")
     if errors:
         print(f"\n   WARNING: {len(errors)} source(s) skipped due to errors:")
         for path, err in errors:

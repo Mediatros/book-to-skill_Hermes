@@ -1,0 +1,33 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pytest pyyaml
+      - name: Run tests
+        run: python -m pytest tests/ -q
+      - name: Validate Hermes skill frontmatter and stale paths
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          text = Path('SKILL.md').read_text(encoding='utf-8')
+          assert text.startswith('---\n'), 'SKILL.md must start with YAML frontmatter'
+          frontmatter = text.split('---', 2)[1]
+          data = yaml.safe_load(frontmatter)
+          assert data['name'] == 'book-to-hermes-skill'
+          assert len(data['name']) <= 64
+          assert len(data.get('description', '')) <= 1024
+          PY
+          ! grep -R "~/.claude\|.config/agents\|.config/amp" SKILL.md README.md scripts

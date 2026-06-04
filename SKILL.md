@@ -145,16 +145,27 @@ if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
   PYTHON_BIN="python"
 fi
 
-"$PYTHON_BIN" "$SCRIPT_PATH" $INPUT_PATHS --mode <BOOK_TYPE> --install-missing ask
+"$PYTHON_BIN" "$SCRIPT_PATH" $INPUT_PATHS --mode <BOOK_TYPE> --install-missing no
 ```
 
-Before extraction, the script checks optional Python packages needed for the detected format. If a better extractor is missing, it prompts the user with the available fallback. Non-interactive sessions default to fallback unless install mode is explicitly `yes`.
+Before extraction, the script checks optional Python packages needed for the detected format. If a better extractor is missing, it uses the available fallback by default. Installing missing Python packages requires explicit `--install-missing yes` and should be done only in a controlled environment or venv.
 
 This creates:
-- `<tempdir>/book_skill_work/full_text.txt` — combined extracted text of all sources with clear visually demarcated boundaries.
-- `<tempdir>/book_skill_work/metadata.json` — overall combined size, words, pages, token counts, and a detailed list of individual processed `sources`.
+- `${HERMES_BOOK_SKILL_WORKDIR:-<tempdir>/book_to_hermes_skill}/full_text.txt` — combined extracted text of all sources with clear visually demarcated boundaries.
+- `${HERMES_BOOK_SKILL_WORKDIR:-<tempdir>/book_to_hermes_skill}/metadata.json` — overall combined size, words, pages, token counts, and a detailed list of individual processed `sources`.
 
-Read `<tempdir>/book_skill_work/metadata.json` to inspect the results.
+Read `${HERMES_BOOK_SKILL_WORKDIR:-<tempdir>/book_to_hermes_skill}/metadata.json` to inspect the results.
+
+**Optional deterministic skeleton runner:** after user confirmation, use `scripts/generate_hermes_skill.py` to create the Hermes layout and starter reference files before doing deeper agent review:
+
+```bash
+"$PYTHON_BIN" "$(dirname "$SCRIPT_PATH")/generate_hermes_skill.py" $INPUT_PATHS \
+  --slug <skill_name> \
+  --output-root "$SKILLS_HOME" \
+  --mode <BOOK_TYPE> \
+  --install-missing no \
+  --yes
+```
 
 ---
 
