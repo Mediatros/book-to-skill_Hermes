@@ -1,5 +1,5 @@
 import json
-import os
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -10,9 +10,17 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 
-sys.path.insert(0, str(SCRIPTS_DIR))
+sys.path.insert(0, str(REPO_ROOT))
 
-from extractor.config import output_dir_from_env
+from book_to_skill.config import output_dir_from_env
+
+generator_spec = importlib.util.spec_from_file_location(
+    "generate_hermes_skill",
+    SCRIPTS_DIR / "generate_hermes_skill.py",
+)
+assert generator_spec is not None and generator_spec.loader is not None
+generator = importlib.util.module_from_spec(generator_spec)
+generator_spec.loader.exec_module(generator)
 
 
 def test_hermes_workdir_env_alias_preferred(monkeypatch, tmp_path):
@@ -119,3 +127,52 @@ def test_generate_refuses_existing_skill_without_yes(tmp_path):
 
     assert result.returncode != 0
     assert "already exists" in result.stderr
+
+
+def test_supplied_workdir_is_private(tmp_path):
+    source = tmp_path / "sample.txt"
+    source.write_text("hello hermes", encoding="utf-8")
+    workdir = tmp_path / "work"
+    result = subprocess.run([
+        sys.executable, str(SCRIPTS_DIR / "generate_hermes_skill.py"), str(source),
+        "--slug", "private", "--output-root", str(tmp_path / "skills"),
+        "--workdir", str(workdir), "--yes"], cwd=REPO_ROOT, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert workdir.stat().st_mode & 0o777 == 0o700
+
+
+def test_untrusted_filename_is_safe_yaml_scalar(tmp_path):
+    source = tmp_path / 'bad: "\nname: injected\n#.md'
+    source.write_text("hello hermes", encoding="utf-8")
+    result = subprocess.run([
+        sys.executable, str(SCRIPTS_DIR / "generate_hermes_skill.py"), str(source),
+        "--slug", "safe-name", "--output-root", str(tmp_path / "skills"), "--yes"],
+        cwd=REPO_ROOT, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    data = yaml.safe_load((tmp_path / "skills/safe-name/SKILL.md").read_text().split("---", 2)[1])
+    assert data["description"].startswith("Hermes Agent knowledge skill generated from")
+    assert "injected" not in data
+
+
+def test_failed_publish_restores_existing_target(tmp_path, monkeypatch):
+    target = tmp_path / "atomic"
+    target.mkdir()
+    (target / "SKILL.md").write_text("OLD", encoding="utf-8")
+    stage = tmp_path / ".atomic.stage"
+    stage.mkdir()
+    (stage / "SKILL.md").write_text("NEW", encoding="utf-8")
+
+    original_replace = Path.replace
+
+    def fail_stage_publish(path, destination):
+        if path == stage:
+            raise OSError("simulated publish failure")
+        return original_replace(path, destination)
+
+    monkeypatch.setattr(Path, "replace", fail_stage_publish)
+
+    with pytest.raises(OSError, match="simulated publish failure"):
+        generator.publish_stage(stage, target)
+
+    assert (target / "SKILL.md").read_text(encoding="utf-8") == "OLD"
+    assert (stage / "SKILL.md").read_text(encoding="utf-8") == "NEW"

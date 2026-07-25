@@ -1,0 +1,4 @@
+
+  book-to-hermes-skill · Hermes Agent fork by Mediatros
+  https://github.com/Mediatros/book-to-skill_Hermes
+  Upstream lineage: https://github.com/virgiliojr94/book-to-skill

@@ -1,15 +1,13 @@
 ---
 name: book-to-hermes-skill
-description: "Use when converting books and documents (PDF, EPUB, DOCX, HTML, Markdown, plain text, RTF, MOBI/AZW with Calibre) into Hermes Agent skills under ~/.hermes/skills, extracting frameworks, mental models, principles, techniques, and anti-patterns into SKILL.md plus on-demand reference files."
-version: 1.0.0
+description: "Hermes Agent fork: converts books and documents (PDF, EPUB, DOCX, HTML, Markdown, plain text, RTF, MOBI/AZW with Calibre) into structured agent skills, extracting frameworks, mental models, principles, techniques, and anti-patterns. Use when the user wants to study a document through Hermes Agent, apply an author's frameworks while working, or build a reusable knowledge base from a file."
+version: 1.2.0-hermes.1
 author: Mediatros, adapted from virgiliojr94/book-to-skill
 license: MIT
 metadata:
   hermes:
     tags: [hermes, skills, documents, books, knowledge-base, extraction]
     related_skills: [hermes-agent, hermes-agent-skill-authoring, ocr-and-documents]
-compatibility: "Hermes Agent skill directories (~/.hermes/skills and profile-specific ~/.hermes/profiles/<name>/skills)."
-argument-hint: <path-to-document-folder-or-glob>... [skill-name-slug]
 ---
 
 # Book-to-Hermes-Skill Converter
@@ -18,7 +16,7 @@ Transform written knowledge into actionable agent skills by extracting structure
 
 ## Philosophy
 
-Books contain crystallized expertise: frameworks, principles, and techniques that took years to develop. This skill extracts that knowledge into a Hermes Agent skill that can be loaded with skill_view/skill loading and reused across sessions.
+Books contain crystallized expertise: frameworks, principles, and techniques that took years to develop. This skill extracts that knowledge into a Hermes Agent skill that can be loaded on demand and reused across sessions and profiles.
 
 **Extract structure, not summaries.** A skill isn't a book report. It's a toolkit of:
 - Named frameworks (mental models with clear application)
@@ -40,7 +38,7 @@ Four paths available. Route based on what the user asks:
 ### 1. Full Conversion (Default)
 **Trigger:** User provides one or more document/directory/glob paths without special instructions
 **Action:** Run all steps below (Steps 0–9)
-**Output:** Complete Hermes skill with SKILL.md plus references/chapters/, references/glossary.md, references/patterns.md, references/cheatsheet.md
+**Output:** Complete skill with SKILL.md, references/chapters/, glossary, patterns, cheatsheet
 
 ### 2. Analyze Only
 **Trigger:** User says "analyze", "just extract", or "I want to review before generating"
@@ -61,14 +59,14 @@ Four paths available. Route based on what the user asks:
 
 ## Skill Locations
 
-This converter is Hermes-native. When looking for this converter's helper script or writing the generated book skill, prefer these locations in order:
+This converter is Hermes-native. Use these locations in order:
 
-1. Active Hermes profile skills: `$HERMES_HOME/skills/` when `HERMES_HOME` is set
-2. Default Hermes skills: `~/.hermes/skills/`
-3. Profile-specific skills: `~/.hermes/profiles/<profile>/skills/` when the user explicitly targets a profile
-4. Project-local fallback: `<project>/.hermes/skills/` only when the user explicitly wants repository-scoped output
+1. Active profile skills: `$HERMES_HOME/skills/` when `HERMES_HOME` is set.
+2. Default profile skills: `~/.hermes/skills/`.
+3. Explicitly requested profile: `~/.hermes/profiles/<profile>/skills/`.
+4. Project-local fallback: `<project>/.hermes/skills/` only when explicitly requested.
 
-Generated skills should default to `${HERMES_HOME:-$HOME/.hermes}/skills/` unless the user asks for a specific Hermes profile or local project output. Keep generated reference files under `references/` so Hermes exposes them through `skill_view(name, file_path=...)`.
+Generated skills default to `${HERMES_HOME:-$HOME/.hermes}/skills/`. Keep detailed content under `references/` so Hermes can expose it through `skill_view(name, file_path=...)`.
 
 ---
 
@@ -81,7 +79,7 @@ Throughout the workflow:
 - Identify the input paths and the optional skill slug.
 - If the last argument is not a file, folder, or glob that exists or matches any files, and it looks like a skill slug (e.g. lowercase hyphens, alphanumeric), treat it as `SKILL_NAME`.
 - Treat all other arguments as the list of `INPUT_PATHS`.
-- If any input path is an existing skill directory (contains `SKILL.md` and either a `references/chapters/` or legacy `chapters/` sub-folder), or if `SKILL_NAME` matches an existing skill slug in `SKILLS_HOME`, flag this run as an **Update/Fold-in** operation (Mode 4).
+- If any input path is an existing skill directory (contains `SKILL.md` and a `references/chapters/` sub-folder), or if `SKILL_NAME` matches an existing skill slug in `SKILLS_HOME`, flag this run as an **Update/Fold-in** operation (Mode 4).
 
 ---
 
@@ -126,8 +124,7 @@ SCRIPT_PATH=""
 for candidate in \
   "${HERMES_HOME:-$HOME/.hermes}/skills/book-to-hermes-skill/scripts/extract.py" \
   "$HOME/.hermes/skills/book-to-hermes-skill/scripts/extract.py" \
-  "$HOME/.hermes/skills/productivity/book-to-hermes-skill/scripts/extract.py" \
-  "$HOME/.hermes/profiles/${HERMES_PROFILE:-default}/skills/book-to-hermes-skill/scripts/extract.py"
+  ".hermes/skills/book-to-hermes-skill/scripts/extract.py"
 do
   if [ -f "$candidate" ]; then
     SCRIPT_PATH="$candidate"
@@ -136,7 +133,7 @@ do
 done
 
 if [ -z "$SCRIPT_PATH" ]; then
-  echo "Could not find scripts/extract.py for book-to-hermes-skill in Hermes skill locations" >&2
+  echo "Could not find scripts/extract.py for book-to-hermes-skill" >&2
   exit 1
 fi
 
@@ -148,24 +145,15 @@ fi
 "$PYTHON_BIN" "$SCRIPT_PATH" $INPUT_PATHS --mode <BOOK_TYPE> --install-missing no
 ```
 
-Before extraction, the script checks optional Python packages needed for the detected format. If a better extractor is missing, it uses the available fallback by default. Installing missing Python packages requires explicit `--install-missing yes` and should be done only in a controlled environment or venv.
+Before extraction, the script checks optional Python packages needed for the detected format. If a better extractor is missing, it prompts the user with the available fallback. Non-interactive sessions default to fallback unless install mode is explicitly `yes`.
+
+**Tip — preflight the environment:** run `"$PYTHON_BIN" "$SCRIPT_PATH" --check` to print a per-format report of which extractors are installed and the exact command to install whatever is missing, without processing any file. Useful when a user reports a setup or quality problem.
 
 This creates:
-- `${HERMES_BOOK_SKILL_WORKDIR:-<tempdir>/book_to_hermes_skill}/full_text.txt` — combined extracted text of all sources with clear visually demarcated boundaries.
-- `${HERMES_BOOK_SKILL_WORKDIR:-<tempdir>/book_to_hermes_skill}/metadata.json` — overall combined size, words, pages, token counts, and a detailed list of individual processed `sources`.
+- `<tempdir>/book_skill_work/full_text.txt` — combined extracted text of all sources with clear visually demarcated boundaries.
+- `<tempdir>/book_skill_work/metadata.json` — overall combined size, words, pages, token counts, and a detailed list of individual processed `sources`.
 
-Read `${HERMES_BOOK_SKILL_WORKDIR:-<tempdir>/book_to_hermes_skill}/metadata.json` to inspect the results.
-
-**Optional deterministic skeleton runner:** after user confirmation, use `scripts/generate_hermes_skill.py` to create the Hermes layout and starter reference files before doing deeper agent review:
-
-```bash
-"$PYTHON_BIN" "$(dirname "$SCRIPT_PATH")/generate_hermes_skill.py" $INPUT_PATHS \
-  --slug <skill_name> \
-  --output-root "$SKILLS_HOME" \
-  --mode <BOOK_TYPE> \
-  --install-missing no \
-  --yes
-```
+Read `<tempdir>/book_skill_work/metadata.json` to inspect the results.
 
 ---
 
@@ -183,22 +171,22 @@ Read `<tempdir>/book_skill_work/metadata.json` and present the user with an esti
    Output (skill files generated/updated):  ~<N>K tokens
    Total:                           ~<N>K tokens
 
-   Reference prices (as of 2025):
-   Active Hermes model/provider → estimate from configured provider pricing when known
-   Otherwise report token counts only and label price as unknown
+   Billing reference:
+   Use the active Hermes provider/model pricing if requests are API-billed.
 
    ⏱  Estimated time: ~<N> minutes
 
 📁 Files to be generated/updated:
-   SKILL.md + references/chapters files + references/glossary.md + references/patterns.md + references/cheatsheet.md
+   SKILL.md + chapter files + glossary + patterns + cheatsheet
 
 ➡  Proceed with Full Conversion / Update? (or type "analyze only" to preview first)
 ```
 
 **How to estimate:**
 - Input tokens ≈ `estimated_tokens` from metadata × 1.3 (prompts overhead per chapter pass)
-- Output tokens ≈ chapters × 1,000 + 4,000 (SKILL.md) + 4,500 (glossary + patterns + cheatsheet)
-- Price: Sonnet input=$3/MTok output=$15/MTok — Haiku input=$0.80/MTok output=$4/MTok
+- Output tokens ≈ chapters × per-chapter budget + 4,000 (SKILL.md) + 4,500 (glossary + patterns + cheatsheet)
+  - Per-chapter budget midpoint by `BOOK_TYPE` (DEPTH is decided later in Step 4 and can raise it): `text` ≈ 1,000, `technical` ≈ 1,800. If the user has already indicated reference-only vs deep study, use the matching row of the Step 7 matrix.
+- Price: use current pricing for the active Hermes provider and model; do not guess.
 
 Wait for the user to confirm before proceeding. If they say "analyze only", switch to Mode 2.
 
@@ -280,6 +268,12 @@ Before generating, ask the user:
 
 Use the answer to weight what gets highlighted in the SKILL.md Core section.
 
+**Derive `DEPTH` from the answer (no extra prompt):**
+- Answer is **only** option 3 (reference) → `DEPTH=reference` — lean, fast-lookup chapters.
+- Answer includes option 1, 2, or 4 → `DEPTH=study` — deeper chapters with more worked detail, examples, and reasoning.
+
+`DEPTH` and `BOOK_TYPE` together set the per-chapter token budget in Step 7. Do **not** ask a separate "study vs reference" question — it is inferred here. (In Modes 2/3, where Step 4 is skipped, default `DEPTH=study`.)
+
 ---
 
 ## Step 5 — Determine skill name
@@ -291,11 +285,12 @@ Otherwise, propose two options and let the user choose:
 
 Default to author-concept format if the book has a strong methodological identity.
 
-Choose the destination skill root:
-- **Hermes default**: `${HERMES_HOME:-$HOME/.hermes}/skills`
-- **Hermes profile-specific**: `$HOME/.hermes/profiles/<profile>/skills` when the user explicitly targets a profile
-- **Project-local**: `<project>/.hermes/skills` only when explicitly requested for repository-scoped output
-- **Claude Code/Amp**: out of scope for this fork; use the upstream repository if that output is required
+Choose the destination Hermes skill root (`SKILLS_HOME`):
+
+1. Use `$HERMES_HOME/skills` when `HERMES_HOME` is set by the active profile.
+2. Otherwise use `~/.hermes/skills` for the default profile.
+3. Use `~/.hermes/profiles/<profile>/skills` only when the user explicitly names another profile.
+4. Use `<project>/.hermes/skills` only when project-local output is explicitly requested.
 
 Set `SKILLS_HOME` to the selected root and check if `$SKILLS_HOME/<skill_name>/` already exists.
 If it does, prompt the user to choose:
@@ -317,9 +312,25 @@ mkdir -p "$SKILLS_HOME/<skill_name>/references/chapters"
 
 ## Step 7 — Generate chapter summaries
 
-**TOKEN BUDGET RULE — CRITICAL:**
-- Each chapter summary file: **800–1,200 tokens** (dense, not verbose)
-- Files are loaded on-demand — they are NOT capped per se, but keep them useful and tight
+**TOKEN BUDGET RULE — CRITICAL (adaptive):**
+
+The per-chapter budget scales with `BOOK_TYPE` and `DEPTH`. Technical chapters need room for code and tables; study depth needs room for worked reasoning. Pick the budget from this matrix:
+
+| | `DEPTH=reference` | `DEPTH=study` |
+|---|---|---|
+| `BOOK_TYPE=text` | 800–1,200 tokens | 1,000–1,800 tokens |
+| `BOOK_TYPE=technical` | 1,200–1,800 tokens | 2,000–3,000 tokens |
+
+- These are per-file targets, not hard caps — a dense chapter may run over, a thin one under. Density still beats length (Quality Rule #3): never pad to hit a number.
+- Files are loaded on-demand, so a larger chapter only costs tokens when that chapter is actually read.
+- When in doubt between two cells (e.g. mixed-content book), use the lower budget and let depth come from precision, not volume.
+
+**`DEPTH=study` is earned with content, not a bigger number.** The standard section template (Core Idea → Connects To) naturally lands a dense prose chapter around 700–900 tokens. To reach the study budget *honestly* — not by padding — a study-depth chapter must add concrete material:
+- **Reproduce one worked example or artifact** from the chapter (e.g. the example press release, a sample dialogue, a filled-in template, a decision the author walks through) under a `## Worked Example` section. This is the single biggest lever and the main thing a learner returns for.
+- **Expand the "How" of each framework** into explicit steps or criteria, not a one-liner.
+- **Add a short "Why it works / failure mode" note** to the top 1–2 frameworks.
+
+If a chapter genuinely has no worked example and resists expansion, let it land below the study floor rather than padding — and note that the chapter is thin in its Core Idea. A `reference`-depth chapter, by contrast, deliberately omits worked examples and keeps only the decision-ready essentials.
 
 For EACH chapter/major section identified in Step 3:
 
@@ -362,6 +373,13 @@ Create `$SKILLS_HOME/<skill_name>/references/chapters/ch<NN>-<slug>.md` using th
 ## Reference Tables *(technical books only — omit if BOOK_TYPE=text)*
 <!-- Reproduce any comparison matrix, parameter table, or decision table from the chapter in markdown. -->
 
+## Worked Example *(DEPTH=study only — omit for DEPTH=reference)*
+<!-- Reproduce or reconstruct one concrete example the author works through: a
+     sample document, a dialogue, a filled-in template, a before/after, or a
+     decision walked end-to-end. This is what makes a study chapter worth its
+     budget. Keep it faithful to the source; never copy long raw passages —
+     reconstruct the example compactly. -->
+
 ## Key Takeaways
 1. <Actionable insight>
 2. <Actionable insight>
@@ -391,9 +409,20 @@ Create `$SKILLS_HOME/<skill_name>/references/patterns.md`:
 
 ### cheatsheet.md
 Create `$SKILLS_HOME/<skill_name>/references/cheatsheet.md`:
-- Decision tables, comparison matrices, quick-reference rules
-- The content you'd want on a single printed page
-- Max 1,000 tokens
+
+**This is the most differentiated layer of the skill — treat it as a reasoning aid, not a keyword list.** Anyone can grep the glossary for a term. The cheatsheet captures the author's *judgment*: the decisions they'd make and why. It's the file that turns "I know the words" into "I'd act the way the author would".
+
+Prioritize, in order:
+1. **Decision rules** — "When X, do Y, because Z." The if/then logic the author applies, stated so the reader can apply it without re-reading the book.
+2. **Decision trees / flowcharts** (as nested bullets or a small table) — for choices with more than two branches.
+3. **Trade-off matrices** — competing options scored on the dimensions the author cares about, so the reader can pick under their own constraints.
+4. **Thresholds & defaults** — the specific numbers, ratios, or rules of thumb the author commits to (e.g. "keep functions under ~20 lines", "alert when error budget < 10%").
+5. **Tells & smells** — fast heuristics for recognizing a situation ("if you see X, you're probably in trouble Y").
+
+Avoid: bare term→definition rows (that's the glossary), and prose paragraphs (that's the chapters). Every line should help the reader *decide* something.
+
+- Format mostly as compact tables and decision rules; the content you'd want on a single printed page kept beside you while working.
+- Max 1,200 tokens.
 
 ---
 
@@ -407,16 +436,10 @@ Create `$SKILLS_HOME/<skill_name>/SKILL.md`:
 ```markdown
 ---
 name: <skill_name>
-description: "Use when applying frameworks from \"<Full Title>\" by <Author(s)> for <key topics, 3–6 terms>, studying the book, or referencing its concepts through Hermes Agent."
-version: 1.0.0
-author: Hermes Agent generated from <Full Title>
-license: Source-dependent; generated notes for personal/internal use
-metadata:
-  hermes:
-    tags: [book, knowledge-base, <domain-tag>]
-    related_skills: []
-argument-hint: [topic, framework name, or chapter number]
+description: "Knowledge base from \"<Full Title>\" by <Author(s)>. Use when applying <author>'s frameworks for <key topics, 3–6 terms>, studying the book, or referencing its concepts."
 ---
+
+<!-- argument-hint: [topic, framework name, or chapter number] -->
 
 # <Full Title>
 **Author**: <Author(s)> | **Pages**: ~<N> | **Chapters**: <N> | **Generated**: <YYYY-MM-DD>
@@ -458,11 +481,9 @@ the relevant chapter file before answering.
 
 ## Supporting Files
 
-- `references/glossary.md` — all key terms with definitions
-- `references/patterns.md` — all techniques and design patterns
-- `references/cheatsheet.md` — quick reference tables and decision guides
-
-When detailed information is needed, load references explicitly with `skill_view(name='<skill_name>', file_path='references/...')` or the Hermes file tools.
+- [glossary.md](references/glossary.md) — all key terms with definitions
+- [patterns.md](references/patterns.md) — all techniques and design patterns
+- [cheatsheet.md](references/cheatsheet.md) — quick reference tables and decision guides
 
 ---
 
@@ -474,6 +495,17 @@ or ask the agent directly.
 ```
 
 ---
+
+## Step 9.5 — Scan the generated skill before loading or publishing
+
+Before reporting success, loading the skill in another session, or publishing it, run the advisory security scan:
+
+```bash
+SKILL_CONVERTER_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
+"$PYTHON_BIN" "$SKILL_CONVERTER_ROOT/tools/scan_generated_skill.py" "$SKILLS_HOME/<skill_name>"
+```
+
+If the scanner exits non-zero, stop and ask a human to review its file/line findings. Do not silently rewrite the generated files, and do not load or publish the skill until the findings are resolved or explicitly accepted.
 
 ## Step 10 — Cleanup and report
 
@@ -489,7 +521,10 @@ import shutil
 import tempfile
 from pathlib import Path
 shutil.rmtree(
-    os.environ.get("BOOK_SKILL_WORKDIR", Path(tempfile.gettempdir()) / "book_skill_work"),
+    os.environ.get(
+        "HERMES_BOOK_SKILL_WORKDIR",
+        os.environ.get("BOOK_SKILL_WORKDIR", Path(tempfile.gettempdir()) / "book_skill_work"),
+    ),
     ignore_errors=True,
 )
 PY
@@ -505,19 +540,22 @@ Then report to the user:
 
 Files generated:
   SKILL.md         — core frameworks + index   (~X tokens)
-  references/chapters/ — <N> chapter summaries     (~X tokens each, ~X total)
-  references/glossary.md — key terms                 (~X tokens)
-  references/patterns.md — techniques & patterns     (~X tokens)
-  references/cheatsheet.md — quick reference         (~X tokens)
+  references/chapters/        — <N> chapter summaries     (~X tokens each, ~X total)
+  references/glossary.md   — key terms                 (~X tokens)
+  references/patterns.md   — techniques & patterns     (~X tokens)
+  references/cheatsheet.md — quick reference           (~X tokens)
   ─────────────────────────────────────────────────────
   Total skill size: ~X tokens (loaded on-demand, not all at once)
 
-💡 Tip: check Hermes usage/insights when available to see actual token usage.
+Tip: check Hermes session cost/usage data when the active provider exposes it.
 
 Usage:
-  Load the generated skill by name in Hermes.
-  Ask about <topic>                     → read the relevant reference file first
-  Ask for ch<N>                         → load references/chapters/ch<N>-*.md before answering
+  Ask for <skill_name>                  → load core frameworks
+  Ask <skill_name> about <topic>        → find and explain a topic
+  Ask <skill_name> for ch<N>            → dive into a specific chapter
+
+Reload in Hermes:
+  Start a new session or use /reset so the skill loader refreshes.
 ```
 
 ---
@@ -533,7 +571,7 @@ Read and parse the existing skill's files:
 - Read `$SKILLS_HOME/<skill_name>/references/glossary.md`, `$SKILLS_HOME/<skill_name>/references/patterns.md`, and `$SKILLS_HOME/<skill_name>/references/cheatsheet.md` to see what terms and frameworks are already indexed.
 
 ### 2. Match Content & Identify Revisions vs. Additions
-Analyze the new extracted text in `<tempdir>/book_skill_work/full_text.txt` to identify if the new content represents:
+Analyze the new extracted text in `$HERMES_BOOK_SKILL_WORKDIR/full_text.txt` to identify if the new content represents:
 - **Updates/Revisions to existing chapters**: If a section of the new content directly updates or expands an existing chapter's topic, read the existing chapter file, merge the new details into it, and rewrite the file.
 - **New additions**: If the content introduces new chapters, papers, or separate sections, create **new chapter summary files** under `references/chapters/`. Start numbering these files after the highest existing chapter number (e.g. if the existing chapters stop at `ch12`, create `ch13-*.md`, `ch14-*.md`, etc.).
 
@@ -563,11 +601,11 @@ For each new or revised chapter:
 Update the master skill file `$SKILLS_HOME/<skill_name>/SKILL.md`:
 - **Metadata**: Increment the chapter count, update the estimated page count, and add the new source names if appropriate. Update the `Generated` date to the current date.
 - **Core Frameworks**: Fold in the most high-impact mental models or principles from the new content (ensuring the overall file remains under 4,000 tokens).
-- **Chapter Index**: Append the new chapters to the index table, linking to the newly created `references/chapters/` files.
+- **Chapter Index**: Append the new chapters to the index table, linking to the newly created files.
 - **Topic Index**: Merge the new topics alphabetically. If an existing topic is also covered in the new chapters, append the new chapter links to its line (e.g. `- **Topic** → ch05, ch13`).
 
-### 6. Cleanup and Proceed to Step 10
-Once the files are successfully written and merged, skip to **Step 10** to perform cleanup and print a custom update report summarizing the newly added chapters, merged glossary terms, and updated indices.
+### 6. Scan, Cleanup, and Report
+Once the files are successfully written and merged, run **Step 9.5**, then proceed to **Step 10** to perform cleanup and print a custom update report summarizing the newly added chapters, merged glossary terms, and updated indices.
 
 ---
 

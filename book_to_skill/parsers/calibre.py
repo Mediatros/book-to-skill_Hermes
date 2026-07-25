@@ -1,6 +1,10 @@
+from __future__ import annotations
+
+import os
 import shutil
 import subprocess
-from extractor.config import OUTPUT_DIR
+import sys
+from book_to_skill.config import OUTPUT_DIR
 
 
 def extract_with_ebook_convert(input_path: str) -> str | None:
@@ -8,6 +12,7 @@ def extract_with_ebook_convert(input_path: str) -> str | None:
         return None
     output_path = OUTPUT_DIR / "ebook-convert-output.txt"
     try:
+        input_path = os.path.abspath(input_path)
         result = subprocess.run(
             ["ebook-convert", input_path, str(output_path)],
             capture_output=True, text=True, timeout=300
@@ -16,6 +21,6 @@ def extract_with_ebook_convert(input_path: str) -> str | None:
             text = output_path.read_text(encoding="utf-8", errors="replace")
             if text.strip():
                 return text
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"  [warn] extract_with_ebook_convert failed: {type(e).__name__}: {e}", file=sys.stderr)
     return None
